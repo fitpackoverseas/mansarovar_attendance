@@ -27,9 +27,16 @@
             border-radius: 5px;
             font-size: 18px;
         }
-        video {
+        #photoPreview {
+            display: none;
             width: 90%;
+            max-width: 320px;
+            margin: 10px auto;
             border-radius: 10px;
+        }
+        #cameraHint {
+            font-size: 14px;
+            color: #555;
         }
         .spinner {
             display: none;
@@ -200,6 +207,8 @@
             margin-left: 4px;
         }
     </style>
+    <!-- On-device face detection (rejects photos without a face, e.g. back camera) -->
+    <script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
 </head>
 <body>
     <div class="container" id="loginContainer">
@@ -217,7 +226,10 @@
         <p id="userName"></p>
         <p id="location">Fetching location...</p>
         <div id="cameraContainer">
-            <video id="video" autoplay></video>
+            <!-- capture="user" opens the front camera directly; no gallery picker on mobile -->
+            <input type="file" id="photoInput" accept="image/*" capture="user" style="display:none;">
+            <img id="photoPreview" alt="Captured photo">
+            <p id="cameraHint">Tap Check In / Check Out to take a selfie with the front camera.</p>
         </div>
         <div class="button-container">
           <button id="checkInBtn" style="margin: 20px;">Check In</button>
@@ -231,7 +243,7 @@
         <div id="statusMessage" class="status-message"></div>
         <div class="spinner" id="submitSpinner"></div>
         <div class="footer">
-            <p><a href="https://www.4bytesolutions.com"><img src="https://4bytesolutions.com/wp-content/uploads/2023/12/cropped-4bsre-removebg-preview-87x87.png" alt="4Byte Solutions" id="logoimg" width="30px"></a>Powered by 4 Byte Solutions</p>
+            <p><a href="https://www.4bytesolutions.com"><img src="https://4bytesolutions.com/wp-content/uploads/2025/09/cropped-cropped-4byte_solutions_logo_updated-removebg-preview-180x180.png" alt="4Byte Solutions" id="logoimg" width="30px"></a>Powered by 4 Byte Solutions</p>
         </div>
     </div>
     
@@ -350,7 +362,7 @@
         <button id="backToAttendanceBtn">Back to Attendance</button>
         
         <div class="footer">
-            <p><a href="https://www.4bytesolutions.com"><img src="https://4bytesolutions.com/wp-content/uploads/2023/12/cropped-4bsre-removebg-preview-87x87.png" alt="4Byte Solutions" id="logoimg" width="30px"></a>Powered by 4 Byte Solutions</p>
+            <p><a href="https://www.4bytesolutions.com"><img src="https://4bytesolutions.com/wp-content/uploads/2025/09/cropped-cropped-4byte_solutions_logo_updated-removebg-preview-180x180.png" alt="4Byte Solutions" id="logoimg" width="30px"></a>Powered by 4 Byte Solutions</p>
         </div>
     </div>
     
@@ -373,9 +385,9 @@
     <script>
         // Cache DOM elements
         const elements = {};
-        const mediaStream = { current: null };
         let locationData = null;
-        let cameraInitialized = false;
+        let pendingCheckType = null;
+        const MAX_PHOTO_AGE_MS = 2 * 60 * 1000; // photo must be taken within the last 2 minutes
 
         // Initialize the application
         document.addEventListener("DOMContentLoaded", () => {
@@ -391,7 +403,7 @@
             const ids = [
                 'userId', 'password', 'loginButton', 'spinner', 'loginStatus',
                 'attendanceContainer', 'loginContainer', 'dateTime', 'userName', 
-                'location', 'video', 'checkInBtn', 'checkOutBtn', 'leaveBtn', 
+                'location', 'photoInput', 'photoPreview', 'cameraHint', 'checkInBtn', 'checkOutBtn', 'leaveBtn', 
                 'logoutBtn', 'statusMessage', 'submitSpinner', 'leavePopup',
                 'overlay', 'fromDate', 'toDate', 'reason', 'submitLeaveBtn',
                 'cancelLeaveBtn', 'cameraContainer', 'checkAttendanceBtn',
@@ -413,6 +425,7 @@
             elements.loginButton.addEventListener('click', login);
             elements.checkInBtn.addEventListener('click', () => submitAttendance('Check-In'));
             elements.checkOutBtn.addEventListener('click', () => submitAttendance('Check-Out'));
+            elements.photoInput.addEventListener('change', handlePhotoCaptured);
             elements.checkAttendanceBtn.addEventListener('click', showAttendanceView);
             elements.leaveBtn.addEventListener('click', applyForLeave);
             elements.logoutBtn.addEventListener('click', logout);
@@ -567,11 +580,7 @@
             elements.loginContainer.style.display = "none";
             elements.attendanceContainer.style.display = "block";
             elements.userName.innerText = "User: " + storageHelper.getItem("userName");
-            
-            // Lazy initialize camera only when needed for better performance
-            if (!cameraInitialized) {
-                initializeCamera();
-            }
+            loadFaceModel(); // preload so the check is quick after capture
         }
 
         // Update date and time display
@@ -602,111 +611,163 @@
             );
         }
 
-        // Initialize camera
-        function initializeCamera() {
-            if (!navigator.mediaDevices) {
-                showStatus(elements.statusMessage, "Camera access is not supported by your browser", "error");
-                return;
-            }
-            
-            navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } })
-                .then(stream => {
-                    mediaStream.current = stream;
-                    elements.video.srcObject = stream;
-                    elements.video.onloadedmetadata = () => {
-                        elements.video.play();
-                        cameraInitialized = true;
-                    };
-                })
-                .catch(error => {
-                    console.error("Camera error:", error);
-                    showStatus(elements.statusMessage, "Camera access is required for attendance marking", "error");
-                });
+        // Camera capture via native front camera (getUserMedia is blocked in Apps Script iframes)
+        function isMobileDevice() {
+            return window.matchMedia && window.matchMedia("(pointer: coarse)").matches &&
+                   /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
         }
-        
-        // Stop camera stream
+
+        // Reset the captured photo and preview
         function stopCamera() {
-            if (mediaStream.current) {
-                mediaStream.current.getTracks().forEach(track => track.stop());
-                mediaStream.current = null;
-                elements.video.srcObject = null;
-                cameraInitialized = false;
+            pendingCheckType = null;
+            if (elements.photoInput) elements.photoInput.value = "";
+            if (elements.photoPreview) {
+                elements.photoPreview.removeAttribute("src");
+                elements.photoPreview.style.display = "none";
             }
         }
 
-        // Capture photo with adaptive quality
-        function capturePhoto() {
-            if (!mediaStream.current) {
-                showStatus(elements.statusMessage, "Camera is not initialized. Please refresh and try again", "error");
-                return null;
-            }
-            
-            let canvas = document.createElement("canvas");
-            let video = elements.video;
-            
-            // Optimize image dimensions
-            const maxDimension = 640; // Set a reasonable max dimension
-            let width = video.videoWidth;
-            let height = video.videoHeight;
-            
-            // Keep aspect ratio but limit size
-            if (width > height && width > maxDimension) {
-                height = height * (maxDimension / width);
-                width = maxDimension;
-            } else if (height > maxDimension) {
-                width = width * (maxDimension / height);
-                height = maxDimension;
-            }
-            
-            canvas.width = width;
-            canvas.height = height;
-            
-            let ctx = canvas.getContext("2d");
-            ctx.drawImage(video, 0, 0, width, height);
-            
-            // Adaptive quality based on network conditions (if available)
-            const compressionLevel = navigator.connection && 
-                  navigator.connection.effectiveType === '4g' ? 0.8 : 0.5;
-            
-            return canvas.toDataURL("image/jpeg", compressionLevel).split(",")[1];
+        // Face detection (face-api.js tiny face detector, ~190 KB model, runs on the phone)
+        const FACE_MODEL_URL = "https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@0.22.2/weights";
+        let faceModelPromise = null;
+
+        function loadFaceModel() {
+            if (faceModelPromise) return faceModelPromise;
+            faceModelPromise = new Promise((resolve, reject) => {
+                let tries = 0;
+                (function waitForLib() {
+                    if (window.faceapi) return resolve();
+                    if (++tries > 100) return reject(new Error("face-api.js not loaded"));
+                    setTimeout(waitForLib, 100);
+                })();
+            })
+                .then(() => faceapi.nets.tinyFaceDetector.loadFromUri(FACE_MODEL_URL))
+                .catch(err => {
+                    faceModelPromise = null; // retry on next attempt
+                    throw err;
+                });
+            return faceModelPromise;
         }
 
-        // Submit attendance
+        // Resolves true if a face is found, false if not; rejects if the detector is unavailable
+        function photoHasFace(imageEl) {
+            const decoded = imageEl.decode ? imageEl.decode().catch(() => {}) : Promise.resolve();
+            return Promise.all([loadFaceModel(), decoded]).then(() =>
+                faceapi.detectSingleFace(imageEl,
+                    new faceapi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.5 }))
+            ).then(detection => !!detection);
+        }
+
+        // Resize and compress the captured file; resolves to base64 JPEG (no prefix)
+        function capturePhoto(file) {
+            return new Promise((resolve, reject) => {
+                const url = URL.createObjectURL(file);
+                const img = new Image();
+                img.onload = () => {
+                    const maxDimension = 640;
+                    let width = img.naturalWidth;
+                    let height = img.naturalHeight;
+                    if (width > height && width > maxDimension) {
+                        height = height * (maxDimension / width);
+                        width = maxDimension;
+                    } else if (height > maxDimension) {
+                        width = width * (maxDimension / height);
+                        height = maxDimension;
+                    }
+                    const canvas = document.createElement("canvas");
+                    canvas.width = Math.round(width);
+                    canvas.height = Math.round(height);
+                    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+                    URL.revokeObjectURL(url);
+
+                    const compressionLevel = navigator.connection &&
+                          navigator.connection.effectiveType === '4g' ? 0.8 : 0.5;
+                    const dataUrl = canvas.toDataURL("image/jpeg", compressionLevel);
+                    elements.photoPreview.src = dataUrl;
+                    elements.photoPreview.style.display = "block";
+                    resolve(dataUrl.split(",")[1]);
+                };
+                img.onerror = () => {
+                    URL.revokeObjectURL(url);
+                    reject(new Error("Could not read the captured photo"));
+                };
+                img.src = url;
+            });
+        }
+
+        // Check In / Check Out: validate, then open the front camera
         function submitAttendance(checkType) {
             if (!locationData) {
                 showStatus(elements.statusMessage, "Location data is required. Please allow location access", "error");
                 return;
             }
-            
-            if (!cameraInitialized) {
-                initializeCamera();
-                showStatus(elements.statusMessage, "Initializing camera. Please try again in a moment", "error");
+            if (!isMobileDevice()) {
+                showStatus(elements.statusMessage, "Please mark attendance from your mobile phone", "error");
                 return;
             }
-            
+            pendingCheckType = checkType;
+            elements.photoInput.value = ""; // allow re-capture
+            elements.photoInput.click();
+        }
+
+        // Runs after the user takes the photo
+        function handlePhotoCaptured() {
+            const checkType = pendingCheckType;
+            const file = elements.photoInput.files && elements.photoInput.files[0];
+            if (!checkType || !file) return;
+
+            if (!/^image\//.test(file.type)) {
+                stopCamera();
+                showStatus(elements.statusMessage, "Only a camera photo is allowed", "error");
+                return;
+            }
+            // Block old gallery images: a fresh camera capture has a current timestamp
+            if (!file.lastModified || Math.abs(Date.now() - file.lastModified) > MAX_PHOTO_AGE_MS) {
+                stopCamera();
+                showStatus(elements.statusMessage, "Please take a new photo with the front camera. Gallery images are not allowed", "error");
+                return;
+            }
+
             const button = checkType === 'Check-In' ? elements.checkInBtn : elements.checkOutBtn;
             toggleLoading(true, button, elements.submitSpinner);
-            
             const location = `Lat: ${locationData.latitude}, Lng: ${locationData.longitude}`;
-            const imageData = capturePhoto();
-            
-            if (!imageData) {
-                toggleLoading(false, button, elements.submitSpinner);
-                return;
-            }
-            
-            google.script.run
-                .withSuccessHandler(response => {
-                    toggleLoading(false, button, elements.submitSpinner);
-                    showStatus(elements.statusMessage, response, "success");
+
+            capturePhoto(file)
+                .then(imageData =>
+                    photoHasFace(elements.photoPreview)
+                        .catch(err => {
+                            // Detector failed to load (network): don't block attendance
+                            console.warn("Face check skipped:", err);
+                            return true;
+                        })
+                        .then(hasFace => {
+                            if (!hasFace) {
+                                throw new Error("No face detected. Please switch to the front camera and take a clear selfie");
+                            }
+                            return imageData;
+                        })
+                )
+                .then(imageData => {
+                    google.script.run
+                        .withSuccessHandler(response => {
+                            toggleLoading(false, button, elements.submitSpinner);
+                            pendingCheckType = null;
+                            showStatus(elements.statusMessage, response, "success");
+                        })
+                        .withFailureHandler(error => {
+                            toggleLoading(false, button, elements.submitSpinner);
+                            pendingCheckType = null;
+                            showStatus(elements.statusMessage, "Error: " + error.message, "error");
+                        })
+                        .submitAttendance(storageHelper.getItem("userName"), checkType, location, imageData);
                 })
-                .withFailureHandler(error => {
+                .catch(error => {
                     toggleLoading(false, button, elements.submitSpinner);
-                    showStatus(elements.statusMessage, "Error: " + error.message, "error");
-                })
-                .submitAttendance(storageHelper.getItem("userName"), checkType, location, imageData);
+                    stopCamera();
+                    showStatus(elements.statusMessage, error.message, "error");
+                });
         }
-        
+
         // Handle logout
         function logout() {
             stopCamera();
@@ -858,11 +919,6 @@
         function backToAttendanceForm() {
             elements.attendanceViewContainer.style.display = "none";
             elements.attendanceContainer.style.display = "block";
-            
-            // Reinitialize camera if needed
-            if (!cameraInitialized) {
-                initializeCamera();
-            }
         }
         
         // Filter and load attendance data
