@@ -1,0 +1,1166 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Attendance System</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            text-align: center;
+            margin: 0;
+            padding: 20px;
+            background-color: #f8f9fa;
+        }
+        .container {
+            max-width: 400px;
+            margin: auto;
+            background: #ffffff;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0px 0px 10px 0px #0000001a;
+        }
+        input, button {
+            width: 90%;
+            padding: 10px;
+            margin: 10px 0;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            font-size: 18px;
+        }
+        video {
+            width: 90%;
+            border-radius: 10px;
+        }
+        .spinner {
+            display: none;
+            border: 4px solid rgba(0, 0, 0, 0.1);
+            border-top: 4px solid #3498db;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+            margin: auto;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        button {
+          font-size: 18px;
+          padding: 12px 20px;
+          cursor: pointer;
+          border: none;
+          border-radius: 5px;
+          background-color: #007bff;
+          color: white;
+          transition: background-color 0.2s;
+        }
+        button:hover {
+          background-color: #0056b3;
+        }
+        button:disabled {
+          background-color: #cccccc;
+          cursor: not-allowed;
+        }
+        .button-container {
+            display: flex;
+            justify-content: space-around;
+            margin-bottom: 10px;
+        }
+        .popup {
+            display: none;
+            position: fixed;
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            background: white;
+            padding: 20px;
+            border: 1px solid #ccc;
+            box-shadow: 0px 0px 10px #aaa;
+            width: 300px;
+            z-index: 100;
+        }
+        .overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.5);
+            z-index: 99;
+        }
+        .status-message {
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 5px;
+            display: none;
+        }
+        .status-success {
+            background-color: #d4edda;
+            color: #155724;
+        }
+        .status-error {
+            background-color: #f8d7da;
+            color: #721c24;
+        }
+        .footer {
+            margin-top: 20px;
+            font-size: 14px;
+        }
+        table {
+            font-family: Arial, sans-serif;
+        }
+        table th {
+            font-weight: bold;
+            text-align: left;
+        }
+        table td {
+            border: 1px solid #ddd;
+            padding: 8px;
+            text-align: left;
+        }
+        table tr:nth-child(even) {
+            background-color: #f2f2f2;
+        }
+        table tr:hover {
+            background-color: #e0e0e0;
+        }
+        select {
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            font-size: 16px;
+        }
+        /* Leave balance card */
+        .leave-balance-card {
+            display: none;
+            background: linear-gradient(135deg, #007bff 0%, #0056b3 100%);
+            color: white;
+            border-radius: 8px;
+            padding: 14px 16px;
+            margin: 0 0 16px 0;
+            text-align: left;
+        }
+        .leave-balance-card .lb-title {
+            font-size: 13px;
+            opacity: 0.85;
+            margin-bottom: 10px;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+        }
+        .leave-balance-card .lb-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr 1fr;
+            gap: 6px;
+        }
+        .leave-balance-card .lb-item {
+            background: rgba(255,255,255,0.15);
+            border-radius: 5px;
+            padding: 8px 6px;
+            text-align: center;
+        }
+        .leave-balance-card .lb-value {
+            font-size: 20px;
+            font-weight: bold;
+            display: block;
+        }
+        .leave-balance-card .lb-label {
+            font-size: 11px;
+            opacity: 0.85;
+            display: block;
+            margin-top: 2px;
+        }
+        /* Holiday row */
+        .row-holiday {
+            background-color: #fff8e1 !important;
+        }
+        .row-holiday:hover {
+            background-color: #fff0c0 !important;
+        }
+        .badge-fl {
+            display: inline-block;
+            background-color: #ff9800;
+            color: white;
+            font-size: 11px;
+            font-weight: bold;
+            padding: 2px 6px;
+            border-radius: 3px;
+            margin-left: 4px;
+        }
+        .badge-wo {
+            display: inline-block;
+            background-color: #6c757d;
+            color: white;
+            font-size: 11px;
+            font-weight: bold;
+            padding: 2px 6px;
+            border-radius: 3px;
+            margin-left: 4px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container" id="loginContainer">
+        <h2>Mansarovar Attendance Login</h2>
+        <input type="text" id="userId" placeholder="User ID" required>
+        <input type="password" id="password" placeholder="Password" required>
+        <button id="loginButton">Login</button>
+        <div class="spinner" id="spinner"></div>
+        <div id="loginStatus" class="status-message"></div>
+    </div>
+    
+    <div class="container" id="attendanceContainer" style="display:none;">
+        <h2>Mansarovar Attendance</h2>
+        <p id="dateTime"></p>
+        <p id="userName"></p>
+        <p id="location">Fetching location...</p>
+        <div id="cameraContainer">
+            <video id="video" autoplay></video>
+        </div>
+        <div class="button-container">
+          <button id="checkInBtn" style="margin: 20px;">Check In</button>
+          <button id="checkOutBtn" style="margin: 20px;">Check Out</button>
+        </div>
+
+        <button id="checkAttendanceBtn">Check Attendance</button>
+        <button id="leaveBtn">Apply for Leave</button>
+        <button id="logoutBtn">Logout</button>
+
+        <div id="statusMessage" class="status-message"></div>
+        <div class="spinner" id="submitSpinner"></div>
+        <div class="footer">
+            <p><a href="https://www.4bytesolutions.com"><img src="https://4bytesolutions.com/wp-content/uploads/2023/12/cropped-4bsre-removebg-preview-87x87.png" alt="4Byte Solutions" id="logoimg" width="30px"></a>Powered by 4 Byte Solutions</p>
+        </div>
+    </div>
+    
+    <div class="container" id="attendanceViewContainer" style="display:none;">
+        <h2>My Attendance Record</h2>
+
+        <div style="margin: 20px 0;">
+            <label for="monthFilter">Month: </label>
+            <select id="monthFilter" style="width: auto; display: inline-block; margin-right: 20px;">
+                <option value="0">January</option>
+                <option value="1">February</option>
+                <option value="2">March</option>
+                <option value="3">April</option>
+                <option value="4">May</option>
+                <option value="5">June</option>
+                <option value="6">July</option>
+                <option value="7">August</option>
+                <option value="8">September</option>
+                <option value="9">October</option>
+                <option value="10">November</option>
+                <option value="11">December</option>
+            </select>
+            
+            <label for="yearFilter">Year: </label>
+            <select id="yearFilter" style="width: auto; display: inline-block;">
+                <!-- Years will be populated dynamically -->
+            </select>
+            
+            <button id="filterAttendanceBtn" style="width: auto; display: inline-block; margin-left: 10px;">Filter</button>
+        </div>
+        
+        <!-- Summary Report Section -->
+        <div id="summarySection" style="margin: 20px 0; padding: 15px; background-color: #f8f9fa; border-radius: 5px; display: none;">
+            <h3 style="margin-top: 0; margin-bottom: 15px; color: #333;">Monthly Summary</h3>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                <div style="display: flex; justify-content: space-between; padding: 8px; background-color: white; border-radius: 3px;">
+                    <span style="font-weight: 500;">Total Present</span>
+                    <span id="summaryPresent" style="font-weight: bold; color: #28a745;">0</span>
+                </div>
+                <div style="display: flex; justify-content: space-between; padding: 8px; background-color: white; border-radius: 3px;">
+                    <span style="font-weight: 500;">Total Hours</span>
+                    <span id="summaryTotalHours" style="font-weight: bold; color: #007bff;">0:00</span>
+                </div>
+                <div style="display: flex; justify-content: space-between; padding: 8px; background-color: white; border-radius: 3px;">
+                    <span style="font-weight: 500;">Total Absent (A)</span>
+                    <span id="summaryAbsent" style="font-weight: bold; color: #dc3545;">0</span>
+                </div>
+                <div style="display: flex; justify-content: space-between; padding: 8px; background-color: white; border-radius: 3px;">
+                    <span style="font-weight: 500;">Travel Hours</span>
+                    <span id="summaryOTHours" style="font-weight: bold; color: #ff6b6b;">0:00</span>
+                </div>
+                <div style="display: flex; justify-content: space-between; padding: 8px; background-color: white; border-radius: 3px;">
+                    <span style="font-weight: 500;">Week Offs (W/O)</span>
+                    <span id="summaryWeekOffs" style="font-weight: bold; color: #6c757d;">0</span>
+                </div>
+                <div style="display: flex; justify-content: space-between; padding: 8px; background-color: white; border-radius: 3px;">
+                    <span style="font-weight: 500;">Holidays (FL)</span>
+                    <span id="summaryHolidays" style="font-weight: bold; color: #ff9800;">0</span>
+                </div>
+                <div style="display: flex; justify-content: space-between; padding: 8px; background-color: white; border-radius: 3px;">
+                    <span style="font-weight: 500;">Leaves</span>
+                    <span id="summaryLeaves" style="font-weight: bold; color: #ffc107;">0</span>
+                </div>
+                <div style="display: flex; justify-content: space-between; padding: 8px; background-color: white; border-radius: 3px;">
+                    <span style="font-weight: 500;">Travel Days</span>
+                    <span id="summaryOTDays" style="font-weight: bold; color: #ff6b6b;">0</span>
+                </div>
+                <div style="display: flex; justify-content: space-between; padding: 8px; background-color: white; border-radius: 3px; grid-column: 1 / -1;">
+                    <span style="font-weight: 500;">Total Days</span>
+                    <span id="summaryTotalDays" style="font-weight: bold; color: #333;">0</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Leave Balance Card -->
+        <div class="leave-balance-card" id="leaveBalanceCard">
+            <div class="lb-title">Leave Balance — Current Month</div>
+            <div class="lb-grid">
+                <div class="lb-item">
+                    <span class="lb-value" id="lbAllocated">-</span>
+                    <span class="lb-label">Allocated</span>
+                </div>
+                <div class="lb-item">
+                    <span class="lb-value" id="lbUsed">-</span>
+                    <span class="lb-label">Used</span>
+                </div>
+                <div class="lb-item">
+                    <span class="lb-value" id="lbRemaining">-</span>
+                    <span class="lb-label">Available</span>
+                </div>
+                <div class="lb-item">
+                    <span class="lb-value" id="lbLop">-</span>
+                    <span class="lb-label">LOP</span>
+                </div>
+            </div>
+        </div>
+        
+        <div style="overflow-x: auto; margin: 20px 0;">
+            <div class="spinner" id="attendanceSpinner"></div>
+            <table id="attendanceTable" style="width: 100%; border-collapse: collapse; font-size: 14px;">
+                <thead>
+                    <tr style="background-color: #007bff; color: white;">
+                        <th style="border: 1px solid #ddd; padding: 8px;">Date</th>
+                        <th style="border: 1px solid #ddd; padding: 8px;">Check In Time</th>
+                        <th style="border: 1px solid #ddd; padding: 8px;">Check Out Time</th>
+                        <th style="border: 1px solid #ddd; padding: 8px;">Duration</th>
+                        <th style="border: 1px solid #ddd; padding: 8px;">Travel Time</th>
+                    </tr>
+                </thead>
+                <tbody id="attendanceTableBody">
+                    <!-- Data will be populated here -->
+                </tbody>
+            </table>
+        </div>
+        
+        <button id="backToAttendanceBtn">Back to Attendance</button>
+        
+        <div class="footer">
+            <p><a href="https://www.4bytesolutions.com"><img src="https://4bytesolutions.com/wp-content/uploads/2023/12/cropped-4bsre-removebg-preview-87x87.png" alt="4Byte Solutions" id="logoimg" width="30px"></a>Powered by 4 Byte Solutions</p>
+        </div>
+    </div>
+    
+    <div id="overlay" class="overlay"></div>
+    <div id="leavePopup" class="popup">
+        <h3>Apply for Leave</h3>
+        <label>From Date:</label>
+        <input type="date" id="fromDate"><br><br>
+
+        <label>To Date:</label>
+        <input type="date" id="toDate"><br><br>
+
+        <label>Reason:</label>
+        <input type="text" id="reason"><br><br>
+
+        <button id="submitLeaveBtn">Submit</button>
+        <button id="cancelLeaveBtn">Cancel</button>
+    </div>
+    
+    <script>
+        // Cache DOM elements
+        const elements = {};
+        const mediaStream = { current: null };
+        let locationData = null;
+        let cameraInitialized = false;
+
+        // Initialize the application
+        document.addEventListener("DOMContentLoaded", () => {
+            cacheElements();
+            attachEventListeners();
+            checkLoginStatus();
+            updateDateTime();
+            setInterval(updateDateTime, 1000);
+        });
+        
+        // Cache frequently accessed DOM elements
+        function cacheElements() {
+            const ids = [
+                'userId', 'password', 'loginButton', 'spinner', 'loginStatus',
+                'attendanceContainer', 'loginContainer', 'dateTime', 'userName', 
+                'location', 'video', 'checkInBtn', 'checkOutBtn', 'leaveBtn', 
+                'logoutBtn', 'statusMessage', 'submitSpinner', 'leavePopup',
+                'overlay', 'fromDate', 'toDate', 'reason', 'submitLeaveBtn',
+                'cancelLeaveBtn', 'cameraContainer', 'checkAttendanceBtn',
+                'attendanceViewContainer', 'monthFilter', 'yearFilter', 
+                'filterAttendanceBtn', 'attendanceTableBody', 'backToAttendanceBtn',
+                'attendanceSpinner', 'summarySection', 'summaryPresent', 'summaryAbsent',
+                'summaryWeekOffs', 'summaryLeaves', 'summaryTotalDays', 'summaryTotalHours',
+                'summaryOTHours', 'summaryOTDays', 'summaryHolidays',
+                'leaveBalanceCard', 'lbAllocated', 'lbUsed', 'lbRemaining', 'lbLop'
+            ];
+            
+            ids.forEach(id => {
+                elements[id] = document.getElementById(id);
+            });
+        }
+        
+        // Attach event listeners
+        function attachEventListeners() {
+            elements.loginButton.addEventListener('click', login);
+            elements.checkInBtn.addEventListener('click', () => submitAttendance('Check-In'));
+            elements.checkOutBtn.addEventListener('click', () => submitAttendance('Check-Out'));
+            elements.checkAttendanceBtn.addEventListener('click', showAttendanceView);
+            elements.leaveBtn.addEventListener('click', applyForLeave);
+            elements.logoutBtn.addEventListener('click', logout);
+            elements.submitLeaveBtn.addEventListener('click', submitLeaveApplication);
+            elements.cancelLeaveBtn.addEventListener('click', closeLeavePopup);
+            elements.backToAttendanceBtn.addEventListener('click', backToAttendanceForm);
+            elements.filterAttendanceBtn.addEventListener('click', filterAttendance);
+            
+            // Add form submission handling via Enter key
+            elements.password.addEventListener('keypress', e => {
+                if (e.key === 'Enter') login();
+            });
+        }
+        
+        // Storage helper - optimized to minimize try/catch overhead
+        const storageHelper = {
+            // Check if localStorage is available
+            isLocalStorageAvailable: function() {
+                try {
+                    localStorage.setItem('test', 'test');
+                    localStorage.removeItem('test');
+                    return true;
+                } catch (e) {
+                    return false;
+                }
+            }(),
+            
+            // Set data with localStorage or cookie fallback
+            setItem: function(key, value) {
+                if (this.isLocalStorageAvailable) {
+                    localStorage.setItem(key, value);
+                } else {
+                    const date = new Date();
+                    date.setTime(date.getTime() + (24 * 60 * 60 * 1000));
+                    const expires = "expires=" + date.toUTCString();
+                    document.cookie = key + "=" + value + ";" + expires + ";path=/";
+                }
+            },
+            
+            // Get data from localStorage or cookie
+            getItem: function(key) {
+                if (this.isLocalStorageAvailable) {
+                    return localStorage.getItem(key);
+                }
+                
+                // Try to get from cookies
+                const name = key + "=";
+                const decodedCookie = decodeURIComponent(document.cookie);
+                const ca = decodedCookie.split(';');
+                for(let i = 0; i < ca.length; i++) {
+                    let c = ca[i];
+                    while (c.charAt(0) === ' ') {
+                        c = c.substring(1);
+                    }
+                    if (c.indexOf(name) === 0) {
+                        return c.substring(name.length, c.length);
+                    }
+                }
+                return null;
+            },
+            
+            // Remove data
+            removeItem: function(key) {
+                if (this.isLocalStorageAvailable) {
+                    localStorage.removeItem(key);
+                }
+                
+                // Delete the cookie by setting expiry to past
+                document.cookie = key + "=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;";
+            },
+            
+            // Clear all
+            clear: function() {
+                if (this.isLocalStorageAvailable) {
+                    localStorage.clear();
+                } else {
+                    // Clear specific cookies
+                    this.removeItem("userName");
+                }
+            }
+        };
+
+        // Check if user is already logged in
+        function checkLoginStatus() {
+            const userName = storageHelper.getItem("userName");
+            if (userName) {
+                showAttendanceForm();
+                requestLocation();
+            }
+        }
+
+        // Handle login
+        function login() {
+            const userId = elements.userId.value.trim();
+            const password = elements.password.value;
+            
+            if (!userId || !password) {
+                showStatus(elements.loginStatus, "Please enter both User ID and Password", "error");
+                return;
+            }
+            
+            // Disable button and show spinner
+            toggleLoading(true, elements.loginButton, elements.spinner);
+            
+            google.script.run
+                .withSuccessHandler(response => {
+                    toggleLoading(false, elements.loginButton, elements.spinner);
+                    
+                    if (response.status === "success") {
+                        storageHelper.setItem("userName", response.userName);
+                        showAttendanceForm();
+                        requestLocation();
+                    } else {
+                        showStatus(elements.loginStatus, "Invalid Credentials", "error");
+                    }
+                })
+                .withFailureHandler(error => {
+                    toggleLoading(false, elements.loginButton, elements.spinner);
+                    showStatus(elements.loginStatus, "Login failed: " + error.message, "error");
+                })
+                .checkLogin(userId, password);
+        }
+        
+        // Toggle loading state
+        function toggleLoading(isLoading, buttonElement, spinnerElement) {
+            if (isLoading) {
+                buttonElement.disabled = true;
+                spinnerElement.style.display = "block";
+            } else {
+                buttonElement.disabled = false;
+                spinnerElement.style.display = "none";
+            }
+        }
+        
+        // Show status message
+        function showStatus(element, message, type) {
+            element.textContent = message;
+            element.className = "status-message";
+            element.classList.add("status-" + type);
+            element.style.display = "block";
+            
+            // Auto hide success messages after 3 seconds
+            if (type === "success") {
+                setTimeout(() => {
+                    element.style.display = "none";
+                }, 3000);
+            }
+        }
+
+        // Switch to attendance form
+        function showAttendanceForm() {
+            elements.loginContainer.style.display = "none";
+            elements.attendanceContainer.style.display = "block";
+            elements.userName.innerText = "User: " + storageHelper.getItem("userName");
+            
+            // Lazy initialize camera only when needed for better performance
+            if (!cameraInitialized) {
+                initializeCamera();
+            }
+        }
+
+        // Update date and time display
+        function updateDateTime() {
+            elements.dateTime.innerText = new Date().toLocaleString();
+        }
+
+        // Request location data
+        function requestLocation() {
+            if (!navigator.geolocation) {
+                elements.location.innerText = "Geolocation not supported";
+                return;
+            }
+            
+            navigator.geolocation.getCurrentPosition(
+                position => {
+                    locationData = {
+                        latitude: position.coords.latitude,
+                        longitude: position.coords.longitude
+                    };
+                    elements.location.innerText = `Lat: ${locationData.latitude}, Lng: ${locationData.longitude}`;
+                },
+                error => {
+                    elements.location.innerText = "Location access denied";
+                    console.error("Geolocation error:", error);
+                },
+                { enableHighAccuracy: true, timeout: 5000, maximumAge: 60000 } // cache for 1 minute
+            );
+        }
+
+        // Initialize camera
+        function initializeCamera() {
+            if (!navigator.mediaDevices) {
+                showStatus(elements.statusMessage, "Camera access is not supported by your browser", "error");
+                return;
+            }
+            
+            navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } })
+                .then(stream => {
+                    mediaStream.current = stream;
+                    elements.video.srcObject = stream;
+                    elements.video.onloadedmetadata = () => {
+                        elements.video.play();
+                        cameraInitialized = true;
+                    };
+                })
+                .catch(error => {
+                    console.error("Camera error:", error);
+                    showStatus(elements.statusMessage, "Camera access is required for attendance marking", "error");
+                });
+        }
+        
+        // Stop camera stream
+        function stopCamera() {
+            if (mediaStream.current) {
+                mediaStream.current.getTracks().forEach(track => track.stop());
+                mediaStream.current = null;
+                elements.video.srcObject = null;
+                cameraInitialized = false;
+            }
+        }
+
+        // Capture photo with adaptive quality
+        function capturePhoto() {
+            if (!mediaStream.current) {
+                showStatus(elements.statusMessage, "Camera is not initialized. Please refresh and try again", "error");
+                return null;
+            }
+            
+            let canvas = document.createElement("canvas");
+            let video = elements.video;
+            
+            // Optimize image dimensions
+            const maxDimension = 640; // Set a reasonable max dimension
+            let width = video.videoWidth;
+            let height = video.videoHeight;
+            
+            // Keep aspect ratio but limit size
+            if (width > height && width > maxDimension) {
+                height = height * (maxDimension / width);
+                width = maxDimension;
+            } else if (height > maxDimension) {
+                width = width * (maxDimension / height);
+                height = maxDimension;
+            }
+            
+            canvas.width = width;
+            canvas.height = height;
+            
+            let ctx = canvas.getContext("2d");
+            ctx.drawImage(video, 0, 0, width, height);
+            
+            // Adaptive quality based on network conditions (if available)
+            const compressionLevel = navigator.connection && 
+                  navigator.connection.effectiveType === '4g' ? 0.8 : 0.5;
+            
+            return canvas.toDataURL("image/jpeg", compressionLevel).split(",")[1];
+        }
+
+        // Submit attendance
+        function submitAttendance(checkType) {
+            if (!locationData) {
+                showStatus(elements.statusMessage, "Location data is required. Please allow location access", "error");
+                return;
+            }
+            
+            if (!cameraInitialized) {
+                initializeCamera();
+                showStatus(elements.statusMessage, "Initializing camera. Please try again in a moment", "error");
+                return;
+            }
+            
+            const button = checkType === 'Check-In' ? elements.checkInBtn : elements.checkOutBtn;
+            toggleLoading(true, button, elements.submitSpinner);
+            
+            const location = `Lat: ${locationData.latitude}, Lng: ${locationData.longitude}`;
+            const imageData = capturePhoto();
+            
+            if (!imageData) {
+                toggleLoading(false, button, elements.submitSpinner);
+                return;
+            }
+            
+            google.script.run
+                .withSuccessHandler(response => {
+                    toggleLoading(false, button, elements.submitSpinner);
+                    showStatus(elements.statusMessage, response, "success");
+                })
+                .withFailureHandler(error => {
+                    toggleLoading(false, button, elements.submitSpinner);
+                    showStatus(elements.statusMessage, "Error: " + error.message, "error");
+                })
+                .submitAttendance(storageHelper.getItem("userName"), checkType, location, imageData);
+        }
+        
+        // Handle logout
+        function logout() {
+            stopCamera();
+            storageHelper.clear();
+            elements.userId.value = "";
+            elements.password.value = "";
+            elements.loginStatus.style.display = "none";
+            elements.attendanceContainer.style.display = "none";
+            elements.loginContainer.style.display = "block";
+        }
+        
+        // Show leave application popup
+        function applyForLeave() {
+            elements.overlay.style.display = "block";
+            elements.leavePopup.style.display = "block";
+            
+            // Set minimum date as today
+            const today = new Date().toISOString().split('T')[0];
+            elements.fromDate.min = today;
+            elements.toDate.min = today;
+        }
+
+        // Close leave application popup
+        function closeLeavePopup() {
+            elements.overlay.style.display = "none";
+            elements.leavePopup.style.display = "none";
+        }
+
+        // Submit leave application
+        function submitLeaveApplication() {
+            const fromDate = elements.fromDate.value;
+            const toDate = elements.toDate.value;
+            const reason = elements.reason.value.trim();
+
+            if (!fromDate || !toDate || !reason) {
+                alert("Please fill in all fields!");
+                return;
+            }
+            
+            // Validate dates
+            if (new Date(fromDate) > new Date(toDate)) {
+                alert("From date cannot be after To date!");
+                return;
+            }
+
+            toggleLoading(true, elements.submitLeaveBtn, elements.submitSpinner);
+            
+            google.script.run
+                .withSuccessHandler(response => {
+                    toggleLoading(false, elements.submitLeaveBtn, elements.submitSpinner);
+                    showStatus(elements.statusMessage, response, "success");
+                    
+                    // Reset form
+                    elements.fromDate.value = "";
+                    elements.toDate.value = "";
+                    elements.reason.value = "";
+                    closeLeavePopup();
+                })
+                .withFailureHandler(error => {
+                    toggleLoading(false, elements.submitLeaveBtn, elements.submitSpinner);
+                    showStatus(elements.statusMessage, "Error: " + error.message, "error");
+                })
+                .submitLeaveApplication(
+                    storageHelper.getItem("userName"), 
+                    fromDate, 
+                    toDate, 
+                    reason
+                );
+        }
+        
+        // Initialize year dropdown and set default values
+        function initializeFilters() {
+            // Populate year dropdown (2025-2035)
+            const yearSelect = elements.yearFilter;
+            yearSelect.innerHTML = '';
+            for (let year = 2025; year <= 2035; year++) {
+                const option = document.createElement('option');
+                option.value = year;
+                option.textContent = year;
+                yearSelect.appendChild(option);
+            }
+            
+            // Set default to current month and year
+            const now = new Date();
+            elements.monthFilter.value = now.getMonth();
+            elements.yearFilter.value = now.getFullYear();
+        }
+        
+        // Show attendance view
+        function showAttendanceView() {
+            // Stop camera and hide attendance form
+            stopCamera();
+            elements.attendanceContainer.style.display = "none";
+            
+            // Show attendance view
+            elements.attendanceViewContainer.style.display = "block";
+            
+            // Initialize filters if not already done
+            if (elements.yearFilter.options.length === 0) {
+                initializeFilters();
+            }
+            
+            // Load leave balance and attendance data in parallel
+            loadLeaveBalance();
+            filterAttendance();
+        }
+        
+        // Load and display the current month's leave balance
+        function loadLeaveBalance() {
+            const userName = storageHelper.getItem("userName");
+            if (!userName) return;
+            
+            // Reset display while loading
+            elements.lbAllocated.textContent = '…';
+            elements.lbUsed.textContent      = '…';
+            elements.lbRemaining.textContent = '…';
+            elements.lbLop.textContent       = '…';
+            elements.leaveBalanceCard.style.display = 'block';
+            
+            google.script.run
+                .withSuccessHandler(response => {
+                    if (!response || response.status === 'not_applicable') {
+                        elements.leaveBalanceCard.style.display = 'none';
+                        return;
+                    }
+                    if (response.status === 'success') {
+                        elements.lbAllocated.textContent = response.allocated !== undefined ? response.allocated : '-';
+                        elements.lbUsed.textContent      = response.used      !== undefined ? response.used      : '-';
+                        elements.lbRemaining.textContent = response.remaining !== undefined ? response.remaining : '-';
+                        elements.lbLop.textContent       = response.lop       !== undefined ? response.lop       : '-';
+                    } else {
+                        elements.lbAllocated.textContent = '-';
+                        elements.lbUsed.textContent      = '-';
+                        elements.lbRemaining.textContent = '-';
+                        elements.lbLop.textContent       = '-';
+                    }
+                })
+                .withFailureHandler(err => {
+                    console.error('Leave balance error:', err);
+                    elements.lbAllocated.textContent = '-';
+                    elements.lbUsed.textContent      = '-';
+                    elements.lbRemaining.textContent = '-';
+                    elements.lbLop.textContent       = '-';
+                })
+                .getLeaveBalance(userName);
+        }
+        
+        // Back to attendance form
+        function backToAttendanceForm() {
+            elements.attendanceViewContainer.style.display = "none";
+            elements.attendanceContainer.style.display = "block";
+            
+            // Reinitialize camera if needed
+            if (!cameraInitialized) {
+                initializeCamera();
+            }
+        }
+        
+        // Filter and load attendance data
+        function filterAttendance() {
+            const month = elements.monthFilter.value;
+            const year = elements.yearFilter.value;
+            const userName = storageHelper.getItem("userName");
+            
+            if (!userName) {
+                alert("User not logged in");
+                return;
+            }
+            
+            // Show loading spinner and hide summary
+            elements.attendanceSpinner.style.display = "block";
+            elements.summarySection.style.display = "none";
+            elements.attendanceTableBody.innerHTML = '<tr><td colspan="5" style="text-align: center;">Loading attendance data...</td></tr>';
+            
+            // Call backend function
+            google.script.run
+                .withSuccessHandler(response => {
+                    // Hide loading spinner
+                    elements.attendanceSpinner.style.display = "none";
+                    
+                    // Check if response is null or undefined
+                    if (!response) {
+                        elements.attendanceTableBody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: red;">Error: No response from server</td></tr>';
+                        return;
+                    }
+                    
+                    if (response.status === 'success') {
+                        // Display summary
+                        if (response.summary) {
+                            displaySummary(response.summary);
+                        }
+                        
+                        // Populate table — pass holidays array and weekOffDay from backend
+                        populateAttendanceTable(
+                            response.data     || [],
+                            parseInt(month),
+                            parseInt(year),
+                            response.holidays || [],
+                            response.weekOffDay || ''
+                        );
+                    } else {
+                        elements.attendanceTableBody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: red;">Error: ' + (response.message || 'Unknown error') + '</td></tr>';
+                    }
+                })
+                .withFailureHandler(error => {
+                    // Hide loading spinner
+                    elements.attendanceSpinner.style.display = "none";
+                    
+                    console.error('Error loading attendance:', error);
+                    elements.attendanceTableBody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: red;">Error loading data: ' + (error.message || 'Unknown error') + '</td></tr>';
+                })
+                .getUserAttendanceData(userName, month, year);
+        }
+        
+        // Display summary statistics
+        function displaySummary(summary) {
+            elements.summarySection.style.display = "block";
+            elements.summaryPresent.textContent   = summary.totalPresent || 0;
+            elements.summaryAbsent.textContent    = summary.totalAbsent  || 0;
+            elements.summaryWeekOffs.textContent  = summary.weekOffs     || 0;
+            elements.summaryHolidays.textContent  = summary.holidays     || 0;
+            elements.summaryLeaves.textContent    = summary.leaves       || 0;
+            elements.summaryTotalDays.textContent = summary.totalDays    || 0;
+            elements.summaryTotalHours.textContent= summary.totalHours   || "0:00";
+            elements.summaryOTHours.textContent   = summary.otHours      || "0:00";
+            elements.summaryOTDays.textContent    = summary.otDays       || 0;
+        }
+        
+        // Populate attendance table with all dates in month
+        // holidays: array of { day: N, name: 'Holiday Name' } from backend
+        // weekOffDay: lowercase day name e.g. 'sunday'
+        function populateAttendanceTable(attendanceData, month, year, holidays, weekOffDay) {
+            const tbody = elements.attendanceTableBody;
+            tbody.innerHTML = '';
+            
+            if (!Array.isArray(attendanceData)) {
+                tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: red;">Invalid data format</td></tr>';
+                return;
+            }
+            
+            const daysInMonth = new Date(year, month + 1, 0).getDate();
+            const dayNames    = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+            
+            // Build attendance map: day-of-month -> record
+            const attendanceMap = {};
+            attendanceData.forEach(record => {
+                try {
+                    const date = new Date(record.date);
+                    if (!isNaN(date.getTime())) {
+                        attendanceMap[date.getDate()] = record;
+                    }
+                } catch (e) {
+                    console.error('Error parsing date:', e);
+                }
+            });
+            
+            // Build holiday map: day-of-month -> holiday name
+            const holidayMap = {};
+            (holidays || []).forEach(h => {
+                if (h && h.day) holidayMap[h.day] = h.name || 'Holiday';
+            });
+            
+            // Generate one row per calendar day
+            for (let day = 1; day <= daysInMonth; day++) {
+                const row        = document.createElement('tr');
+                const dateStr    = `${padZero(day)}/${padZero(month + 1)}/${year}`;
+                const attendance = attendanceMap[day];
+                const holName    = holidayMap[day];
+                const dayOfWeek  = new Date(year, month, day).getDay();
+                const isWeekOff  = weekOffDay && dayNames[dayOfWeek] === weekOffDay.toLowerCase();
+                
+                if (attendance) {
+                    // Employee was present — show actual attendance regardless of holiday/weekoff
+                    const overtime = calculateOverTime(
+                        attendance.checkInTime,
+                        attendance.checkOutTime,
+                        attendance.duration
+                    );
+                    // Highlight holiday rows where employee still came in
+                    if (holName) row.classList.add('row-holiday');
+                    row.innerHTML = `
+                        <td style="white-space: nowrap;">
+                            ${dateStr}
+                            ${holName ? '<span class="badge-fl" title="' + holName + '">FL</span>' : ''}
+                        </td>
+                        <td style="white-space: nowrap;">${formatDateTime(attendance.checkInTime)}</td>
+                        <td style="white-space: nowrap;">${formatDateTime(attendance.checkOutTime)}</td>
+                        <td style="white-space: nowrap;">${attendance.duration || '-'}</td>
+                        <td style="white-space: nowrap; color: ${overtime !== '-' ? '#ff6b6b' : 'inherit'}; font-weight: ${overtime !== '-' ? 'bold' : 'normal'};">${overtime}</td>
+                    `;
+                    
+                } else if (holName && isWeekOff) {
+                    // Holiday falls on week-off day — show FL / W/O
+                    row.classList.add('row-holiday');
+                    row.innerHTML = `
+                        <td style="white-space: nowrap;">
+                            ${dateStr}
+                            <span class="badge-fl" title="${holName}">FL</span>
+                            <span class="badge-wo">W/O</span>
+                        </td>
+                        <td style="color: #ff9800; font-weight: 500;" colspan="4">${holName}</td>
+                    `;
+                    
+                } else if (holName) {
+                    // Holiday on a working day — show FL
+                    row.classList.add('row-holiday');
+                    row.innerHTML = `
+                        <td style="white-space: nowrap;">
+                            ${dateStr}
+                            <span class="badge-fl" title="${holName}">FL</span>
+                        </td>
+                        <td style="color: #ff9800; font-weight: 500;" colspan="4">${holName}</td>
+                    `;
+                    
+                } else if (isWeekOff) {
+                    // Regular week-off
+                    row.innerHTML = `
+                        <td style="white-space: nowrap;">
+                            ${dateStr}
+                            <span class="badge-wo">W/O</span>
+                        </td>
+                        <td style="color: #6c757d;" colspan="4">Week Off</td>
+                    `;
+                    
+                } else {
+                    // Absent — no attendance, not a holiday, not a week-off
+                    row.innerHTML = `
+                        <td style="white-space: nowrap;">${dateStr}</td>
+                        <td style="color: #999;">-</td>
+                        <td style="color: #999;">-</td>
+                        <td style="color: #999;">-</td>
+                        <td style="color: #999;">-</td>
+                    `;
+                }
+                
+                tbody.appendChild(row);
+            }
+        }
+        
+        // Calculate overtime based on rules:
+        // 1. Total hours should be more than 9.5
+        // 2. In Time should be before 09:30 am OR Out Time should be after 07:30 pm
+        function calculateOverTime(checkInTime, checkOutTime, duration) {
+            // If no check-in or check-out time, return '-'
+            if (!checkInTime || !checkOutTime) {
+                return '-';
+            }
+            
+            try {
+                const checkIn = new Date(checkInTime);
+                const checkOut = new Date(checkOutTime);
+                
+                // Validate dates
+                if (isNaN(checkIn.getTime()) || isNaN(checkOut.getTime())) {
+                    return '-';
+                }
+                
+                // Extract hours and minutes for time comparison
+                const checkInHour = checkIn.getHours();
+                const checkInMinute = checkIn.getMinutes();
+                const checkOutHour = checkOut.getHours();
+                const checkOutMinute = checkOut.getMinutes();
+                
+                // Check condition 2: In Time before 09:30 OR Out Time after 19:30 (7:30 PM)
+                const isEarlyCheckIn = (checkInHour < 9) || (checkInHour === 9 && checkInMinute < 30);
+                const isLateCheckOut = (checkOutHour > 19) || (checkOutHour === 19 && checkOutMinute > 30);
+                
+                if (!isEarlyCheckIn && !isLateCheckOut) {
+                    return '-'; // Doesn't meet time criteria
+                }
+                
+                // Calculate total hours worked
+                const totalHours = parseDuration(duration);
+                
+                // Check condition 1: Total hours > 9.5
+                if (totalHours <= 9.5) {
+                    return '-'; // Doesn't meet duration criteria
+                }
+                
+                // Calculate overtime: total hours - 9.5
+                const overtimeHours = totalHours - 9.5;
+                
+                // Format overtime hours
+                const hours = Math.floor(overtimeHours);
+                const minutes = Math.round((overtimeHours - hours) * 60);
+                
+                if (hours === 0 && minutes === 0) {
+                    return '-';
+                }
+                
+                return minutes > 0 ? `${hours}h ${minutes}m` : `${hours}h`;
+                
+            } catch (error) {
+                console.error('Error calculating overtime:', error);
+                return '-';
+            }
+        }
+        
+        // Parse duration string to decimal hours
+        function parseDuration(duration) {
+            if (!duration || duration === '-') {
+                return 0;
+            }
+            
+            try {
+                // Handle formats like "9h 30m", "9h", "30m", "9.5h", "9:30", etc.
+                let totalHours = 0;
+                
+                // Format: "9h 30m" or "9h" or "30m"
+                const hourMatch = duration.match(/(\d+)h/);
+                const minuteMatch = duration.match(/(\d+)m/);
+                
+                if (hourMatch) {
+                    totalHours += parseInt(hourMatch[1]);
+                }
+                if (minuteMatch) {
+                    totalHours += parseInt(minuteMatch[1]) / 60;
+                }
+                
+                // Format: "9.5" (decimal hours)
+                if (!hourMatch && !minuteMatch) {
+                    const decimalMatch = duration.match(/(\d+\.?\d*)/);
+                    if (decimalMatch) {
+                        totalHours = parseFloat(decimalMatch[1]);
+                    }
+                }
+                
+                return totalHours;
+            } catch (error) {
+                console.error('Error parsing duration:', error);
+                return 0;
+            }
+        }
+        
+        // Helper function to format date/time
+        function formatDateTime(dateTime) {
+            if (!dateTime) return '-';
+            
+            const date = new Date(dateTime);
+            if (isNaN(date.getTime())) return '-';
+            
+            const day = padZero(date.getDate());
+            const month = padZero(date.getMonth() + 1);
+            const year = date.getFullYear();
+            const hours = padZero(date.getHours());
+            const minutes = padZero(date.getMinutes());
+            //return `${day}/${month}/${year} ${hours}:${minutes}`;
+            return `${hours}:${minutes}`;
+        }
+        
+        // Helper function to pad single digits with zero
+        function padZero(num) {
+            return num < 10 ? '0' + num : num;
+        }
+    </script>
+</body>
+</html>
