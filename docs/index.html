@@ -184,6 +184,32 @@
         }
         .status-success { background: #dcfce7; color: #166534; }
         .status-error { background: #fee2e2; color: #991b1b; }
+        .status-info { background: #e0f2fe; color: #075985; }
+
+        /* Attendance screen: compact so everything fits a 9:16 phone without scrolling */
+        #attendanceContainer .topbar { margin: 0 2px 10px; }
+        #attendanceContainer .card { padding: 12px 14px; margin-bottom: 10px; }
+        #attendanceContainer .avatar { width: 38px; height: 38px; font-size: 18px; }
+        #attendanceContainer .loc { margin-top: 10px; padding: 8px 10px; }
+        #attendanceContainer .camera-frame { max-height: 33vh; margin-bottom: 10px; }
+        #attendanceContainer .status-message { margin: 0 0 10px; padding: 8px 12px; font-size: 13px; }
+        #attendanceContainer .btn-big { min-height: 48px; font-size: 16px; border-radius: 14px; }
+        #attendanceContainer .btn-row { gap: 10px; margin-bottom: 10px; }
+        #attendanceContainer .btn-stack { grid-template-columns: 1fr 1fr; gap: 10px; }
+        #attendanceContainer .btn-stack button { min-height: 42px; font-size: 14px; padding: 0 8px; }
+        #attendanceContainer .spinner { margin: 10px auto; }
+        .loc-retry {
+            margin: 6px 0 0; min-height: 36px; width: auto; padding: 0 14px;
+            font-size: 14px; display: none;
+        }
+        .inapp-banner {
+            display: none; margin: 12px auto 0; max-width: 480px; padding: 12px 14px;
+            border-radius: 12px; background: #fef3c7; color: #92400e; font-size: 14px; line-height: 1.4;
+        }
+        .inapp-banner a {
+            display: inline-block; margin-top: 8px; padding: 8px 14px; border-radius: 10px;
+            background: #92400e; color: #fff; text-decoration: none; font-weight: 600;
+        }
 
         .footer { text-align: center; margin: 18px 0 4px; font-size: 12px; color: var(--muted); }
         .footer p { margin: 0; display: flex; align-items: center; justify-content: center; gap: 8px; }
@@ -288,6 +314,7 @@
     <script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
 </head>
 <body>
+    <div id="inAppWarning" class="inapp-banner"></div>
     <div class="container" id="loginContainer">
         <div class="login-hero">
             <div class="mark">MS</div>
@@ -322,12 +349,14 @@
                     <p class="who-time" id="dateTime"></p>
                 </div>
             </div>
-            <div class="loc"><span>📍</span><p id="location">Fetching location...</p></div>
+            <div class="loc"><span>📍</span><div><p id="location">Fetching location...</p><button id="locRetry" class="btn-outline loc-retry">Retry location</button></div></div>
         </div>
 
         <div id="cameraContainer" class="camera-frame">
             <video id="video" autoplay playsinline muted></video>
         </div>
+
+        <div id="statusMessage" class="status-message"></div>
 
         <div class="btn-row">
             <button id="checkInBtn" class="btn-big btn-in">Check In</button>
@@ -339,7 +368,6 @@
             <button id="leaveBtn" class="btn-outline">Apply for Leave</button>
         </div>
 
-        <div id="statusMessage" class="status-message"></div>
         <div class="spinner" id="submitSpinner"></div>
         <div class="footer">
             <p><a href="https://www.4bytesolutions.com"><img src="https://4bytesolutions.com/wp-content/uploads/2025/09/cropped-cropped-4byte_solutions_logo_updated-removebg-preview-180x180.png" alt="4Byte Solutions" width="24" height="24"></a>Powered by 4 Byte Solutions</p>
@@ -457,6 +485,8 @@
         document.addEventListener("DOMContentLoaded", () => {
             cacheElements();
             attachEventListeners();
+            showInAppBrowserWarning();
+            watchLocationPermission();
             checkLoginStatus();
             updateDateTime();
             setInterval(updateDateTime, 1000);
@@ -476,7 +506,8 @@
                 'attendanceSpinner', 'summarySection', 'summaryPresent', 'summaryAbsent',
                 'summaryWeekOffs', 'summaryLeaves', 'summaryTotalDays', 'summaryTotalHours',
                 'summaryOTHours', 'summaryOTDays', 'summaryHolidays',
-                'leaveBalanceCard', 'lbAllocated', 'lbUsed', 'lbRemaining', 'lbLop'
+                'leaveBalanceCard', 'lbAllocated', 'lbUsed', 'lbRemaining', 'lbLop',
+                'locRetry', 'inAppWarning'
             ];
             
             ids.forEach(id => {
@@ -492,6 +523,7 @@
             elements.checkAttendanceBtn.addEventListener('click', showAttendanceView);
             elements.leaveBtn.addEventListener('click', applyForLeave);
             elements.logoutBtn.addEventListener('click', logout);
+            elements.locRetry.addEventListener('click', retryLocation);
             elements.submitLeaveBtn.addEventListener('click', submitLeaveApplication);
             elements.cancelLeaveBtn.addEventListener('click', closeLeavePopup);
             elements.backToAttendanceBtn.addEventListener('click', backToAttendanceForm);
@@ -704,27 +736,176 @@
             elements.dateTime.innerText = new Date().toLocaleString();
         }
 
-        // Request location data
+        // ---- Phone / browser detection ----
+        const UA = navigator.userAgent || "";
+        const isIOS = /iPad|iPhone|iPod/.test(UA) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+        const isAndroid = /Android/i.test(UA);
+        // In-app browsers (WhatsApp, Instagram, Facebook...) often block camera and location
+        const isInAppBrowser = /FBAN|FBAV|FB_IAB|FBIOS|Instagram|WhatsApp|Line\/|Snapchat|LinkedInApp|; wv\)/i.test(UA)
+            || (isIOS && !/Safari\//.test(UA));
+
+        function showInAppBrowserWarning() {
+            if (!isInAppBrowser) return;
+            const box = elements.inAppWarning;
+            box.textContent = "This page is open inside another app, where camera and location often don't work. "
+                + (isIOS ? "Tap the share or ⋯ button and choose \u201COpen in Safari\u201D."
+                         : "Tap ⋮ and choose \u201COpen in Chrome\u201D, or use the button below.");
+            if (isAndroid) {
+                const a = document.createElement("a");
+                a.href = "intent://" + location.host + location.pathname + location.search
+                    + "#Intent;scheme=https;package=com.android.chrome;end";
+                a.textContent = "Open in Chrome";
+                box.appendChild(document.createElement("br"));
+                box.appendChild(a);
+            }
+            box.style.display = "block";
+        }
+
+        // ---- Location: keep a live GPS watch and use the freshest, most accurate fix ----
+        const LOC_FRESH_MS = 2 * 60 * 1000;     // a punch re-takes the location if the last fix is older than this
+        const LOC_FALLBACK_MS = 5 * 60 * 1000;  // ...but may still use a fix up to this old if no new one comes
+        const LOC_WAIT_MS = 25000;              // how long a punch waits for a new fix
+        let locWatchId = null;
+        let locError = null;                    // last error worth showing; cleared on success
+        let locWaiters = [];
+        let locFallbackTried = false;
+
+        // Start (or keep) watching the position. Safe to call repeatedly.
         function requestLocation() {
             if (!navigator.geolocation) {
-                elements.location.innerText = "Geolocation not supported";
+                locError = { code: 0 };
+                renderLocation();
                 return;
             }
-            
-            navigator.geolocation.getCurrentPosition(
-                position => {
-                    locationData = {
-                        latitude: position.coords.latitude,
-                        longitude: position.coords.longitude
+            if (locWatchId !== null) return;
+            locFallbackTried = false;
+            if (!locationData && !locError) elements.location.innerText = "Fetching location...";
+            locWatchId = navigator.geolocation.watchPosition(onPosition, onPositionError,
+                { enableHighAccuracy: true, timeout: 20000, maximumAge: 10000 });
+        }
+
+        function stopLocationWatch() {
+            if (locWatchId !== null && navigator.geolocation) navigator.geolocation.clearWatch(locWatchId);
+            locWatchId = null;
+        }
+
+        function retryLocation() {
+            stopLocationWatch();
+            locError = null;
+            elements.location.innerText = "Fetching location...";
+            elements.locRetry.style.display = "none";
+            requestLocation();
+        }
+
+        function settleLocWaiters(fn) {
+            const waiters = locWaiters;
+            locWaiters = [];
+            waiters.forEach(fn);
+        }
+
+        function onPosition(pos) {
+            const now = Date.now();
+            const c = pos.coords;
+            const fix = {
+                latitude: c.latitude,
+                longitude: c.longitude,
+                accuracy: Math.round(c.accuracy || 0),
+                time: Math.min(pos.timestamp || now, now)
+            };
+            // Don't swap a good recent fix for a worse one (GPS readings jump around)
+            const prev = locationData;
+            const prevRecent = prev && (fix.time - prev.time) < 30000;
+            if (!prevRecent || fix.accuracy <= prev.accuracy) locationData = fix;
+            locError = null;
+            renderLocation();
+            settleLocWaiters(w => w.resolve(locationData));
+        }
+
+        function onPositionError(err) {
+            console.warn("Geolocation error:", err.code, err.message);
+            if (err.code === 3) {
+                // Timeout: GPS has no fix yet. The watch keeps trying; meanwhile try a quick
+                // network-based position so the user isn't stuck.
+                if (!locFallbackTried) {
+                    locFallbackTried = true;
+                    navigator.geolocation.getCurrentPosition(onPosition, () => {},
+                        { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 });
+                }
+                if (!locationData) elements.location.innerText = "Searching for GPS signal... stand near a window or in the open";
+                return;
+            }
+            locError = err;
+            renderLocation();
+            settleLocWaiters(w => w.reject(err));
+            stopLocationWatch();
+            // Location switched off / unavailable: try again shortly in case the user turns it on
+            if (err.code === 2) setTimeout(() => {
+                if (locWatchId === null && locError === err) requestLocation();
+            }, 5000);
+        }
+
+        function renderLocation() {
+            if (!elements.location) return;
+            if (locError) {
+                elements.location.innerText = locationErrorText(locError);
+                elements.locRetry.style.display = "inline-block";
+                return;
+            }
+            elements.locRetry.style.display = "none";
+            if (locationData) {
+                elements.location.innerText = `Lat: ${locationData.latitude.toFixed(6)}, Lng: ${locationData.longitude.toFixed(6)} (±${locationData.accuracy} m)`;
+            }
+        }
+
+        function locationErrorText(err) {
+            const appHint = isInAppBrowser ? " If this keeps happening, open this page in Chrome or Safari." : "";
+            switch (err && err.code) {
+                case 0:
+                    return "This browser can't share your location. Please open this page in Chrome or Safari.";
+                case 1:
+                    return (isIOS
+                        ? "Location is blocked. On iPhone go to Settings → Privacy & Security → Location Services: turn it ON and set \u201CSafari Websites\u201D to \u201CWhile Using\u201D. Then reload this page."
+                        : "Location is blocked for this site. Tap the 🔒 icon next to the web address → Permissions → Location → Allow, then reload. Also check phone Settings → Apps → Chrome → Permissions → Location → Allow.")
+                        + appHint;
+                case 2:
+                    return "Your phone could not find its location. Turn ON Location (GPS) from the quick settings, accept \u201CGoogle Location Accuracy\u201D if asked, then tap Retry." + appHint;
+                default:
+                    return "GPS signal not found yet. Stand near a window or in the open for a few seconds and tap Retry." + appHint;
+            }
+        }
+
+        // Resolve with a fix taken in the last LOC_FRESH_MS, waiting for a new one if needed
+        function getFreshLocation() {
+            if (locationData && Date.now() - locationData.time < LOC_FRESH_MS) return Promise.resolve(locationData);
+            // Restart the watch so the phone takes a new reading (also picks up permission changes)
+            stopLocationWatch();
+            locError = null;
+            requestLocation();
+            if (locError) return Promise.reject(locError);
+            return new Promise((resolve, reject) => {
+                const waiter = { resolve, reject };
+                locWaiters.push(waiter);
+                setTimeout(() => {
+                    const i = locWaiters.indexOf(waiter);
+                    if (i < 0) return;
+                    locWaiters.splice(i, 1);
+                    if (locationData && Date.now() - locationData.time < LOC_FALLBACK_MS) resolve(locationData);
+                    else reject({ code: 3 });
+                }, LOC_WAIT_MS);
+            });
+        }
+
+        // Restart location as soon as the user allows it in browser settings
+        function watchLocationPermission() {
+            try {
+                if (!navigator.permissions || !navigator.permissions.query) return;
+                navigator.permissions.query({ name: "geolocation" }).then(status => {
+                    status.onchange = () => {
+                        if (status.state === "denied") return;
+                        if (elements.attendanceContainer.style.display === "block") retryLocation();
                     };
-                    elements.location.innerText = `Lat: ${locationData.latitude}, Lng: ${locationData.longitude}`;
-                },
-                error => {
-                    elements.location.innerText = "Location access denied";
-                    console.error("Geolocation error:", error);
-                },
-                { enableHighAccuracy: true, timeout: 5000, maximumAge: 60000 } // cache for 1 minute
-            );
+                }).catch(() => {});
+            } catch (e) { /* not supported */ }
         }
 
         // ---- Live front camera (works here because the page is no longer inside Apps Script) ----
@@ -735,8 +916,9 @@
             if (mediaStream) return Promise.resolve(mediaStream);
             if (cameraStarting) return cameraStarting;
             if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-                showStatus(elements.statusMessage, "Camera access is not supported by your browser", "error");
-                return Promise.reject(new Error("Camera not supported"));
+                const msg = "This browser can't open the camera. Please open this page in Chrome or Safari.";
+                showStatus(elements.statusMessage, msg, "error");
+                return Promise.reject(new Error(msg));
             }
             const constraints = w => ({ audio: false, video: { facingMode: w, width: { ideal: 640 }, height: { ideal: 640 } } });
             // Force the front camera; fall back for laptops whose webcam has no facing mode
@@ -754,14 +936,30 @@
                 })
                 .catch(err => {
                     console.error("Camera error:", err);
-                    const msg = err && err.name === "NotAllowedError"
-                        ? "Camera permission denied. Allow camera access in your browser settings and reload"
-                        : "Camera access is required for attendance marking";
+                    const msg = cameraErrorText(err);
                     showStatus(elements.statusMessage, msg, "error");
-                    throw err;
+                    throw new Error(msg);
                 })
                 .finally(() => { cameraStarting = null; });
             return cameraStarting;
+        }
+
+        function cameraErrorText(err) {
+            const name = err && err.name;
+            const appHint = isInAppBrowser ? " If this keeps happening, open this page in Chrome or Safari." : "";
+            if (name === "NotAllowedError" || name === "SecurityError" || name === "PermissionDeniedError") {
+                return (isIOS
+                    ? "Camera is blocked. On iPhone go to Settings → Safari → Camera → Allow (or tap \u201CaA\u201D in the address bar → Website Settings → Camera → Allow), then reload."
+                    : "Camera is blocked for this site. Tap the 🔒 icon next to the web address → Permissions → Camera → Allow, then reload. Also check phone Settings → Apps → Chrome → Permissions → Camera → Allow.")
+                    + appHint;
+            }
+            if (name === "NotReadableError" || name === "TrackStartError" || name === "AbortError") {
+                return "The camera is busy in another app. Close WhatsApp calls, the Camera app or video calls, then tap Check In / Check Out again.";
+            }
+            if (name === "NotFoundError" || name === "OverconstrainedError" || name === "DevicesNotFoundError") {
+                return "No front camera was found on this device.";
+            }
+            return "Camera could not start. Close other apps using the camera and try again." + appHint;
         }
 
         function stopCamera() {
@@ -819,14 +1017,16 @@
 
         // Check In / Check Out
         function submitAttendance(checkType) {
-            if (!locationData) {
-                showStatus(elements.statusMessage, "Location data is required. Please allow location access", "error");
-                return;
-            }
             const button = checkType === 'Check-In' ? elements.checkInBtn : elements.checkOutBtn;
             toggleLoading(true, button, elements.submitSpinner);
 
-            initializeCamera()
+            if (!(locationData && Date.now() - locationData.time < LOC_FRESH_MS)) {
+                showStatus(elements.statusMessage, "Getting your location... this can take up to 20 seconds", "info");
+            }
+            let fix = null;
+            getFreshLocation()
+                .catch(err => { throw new Error(locationErrorText(err)); })
+                .then(f => { fix = f; return initializeCamera(); })
                 .then(() => {
                     if (!elements.video.videoWidth) throw new Error("Camera is still starting. Please try again in a moment");
                     const canvas = captureFrame();
@@ -837,7 +1037,8 @@
                     });
                 })
                 .then(imageData => {
-                    const location = `Lat: ${locationData.latitude}, Lng: ${locationData.longitude}`;
+                    // Server parses "Lat: x, Lng: y"; accuracy is appended for the record
+                    const location = `Lat: ${fix.latitude.toFixed(6)}, Lng: ${fix.longitude.toFixed(6)}, Acc: ${fix.accuracy}m`;
                     return callApi('submitAttendance', { checkType, location, imageData });
                 })
                 .then(response => {
@@ -853,15 +1054,21 @@
 
         // Re-open the camera when the user comes back to the tab
         document.addEventListener("visibilitychange", () => {
-            if (document.hidden) { stopCamera(); return; }
+            if (document.hidden) { stopCamera(); stopLocationWatch(); return; }
             if (elements.attendanceContainer && elements.attendanceContainer.style.display === "block") {
                 initializeCamera().catch(() => {});
+                // Coming back from phone settings: start fresh so a newly allowed permission is picked up
+                locError = null;
+                requestLocation();
             }
         });
 
         // Handle logout
         function logout() {
             stopCamera();
+            stopLocationWatch();
+            locationData = null;
+            locError = null;
             storageHelper.clear();
             elements.userId.value = "";
             elements.password.value = "";
