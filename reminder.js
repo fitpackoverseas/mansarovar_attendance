@@ -9,7 +9,7 @@ function sendReminderCheckIn() {
       for(i=0;i<data.length;i++){
       var message = template["check in message"].replace('{Name}',data[i][0]);
         if(data[i][0]!="" && data[i][4]==false ){
-          Notifications.sendWhatsApp(template["WA_User_Id"],template["WA_Password"],data[i][1],message,"");
+          Notifications.sendWhatsApp(template["WA_User_Id"],template["WA_Password"],data[i][1],message,"https://drive.google.com/file/d/1_lZzNb3KTs-YfH397nwB51Ciua0UrZ2o/view");
           Logger.log(data[i][1]+"\n"+message)
         }
       }    
@@ -50,7 +50,7 @@ function autoCheckOut(){
       var phone = userData[users.indexOf(data[i][0])][11];
       var msg = template["auto check out"].replace('{Name}',name);
       sheet.getRange(i+1,6).setValue(convertDateTime(data[i][1]))
-      Notifications.sendWhatsApp(template["WA_User_Id"],template["WA_Password"],phone,msg,"")
+      Notifications.sendWhatsApp(template["WA_User_Id"],template["WA_Password"],phone,msg,"https://drive.google.com/file/d/1_lZzNb3KTs-YfH397nwB51Ciua0UrZ2o/view")
     }
   }
 }
